@@ -1,405 +1,756 @@
-// ======================================================
-// CONFIGURAÇÕES
-// ======================================================
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-const SPREADSHEET_ID = 'COLE_O_ID_DA_PLANILHA_AQUI';
+<title>Vendinha Terceirão</title>
 
-const ABA_ESTOQUE = 'ESTOQUE';
-const ABA_MOV = 'MOVIMENTOS';
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
-// ======================================================
-// INICIALIZAÇÃO
-// ======================================================
+<style>
 
-function setup() {
+:root{
 
-  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  --bg:#0f1115;
+  --card:#1a1d24;
+  --card2:#222630;
 
-  // ===== ABA ESTOQUE =====
-  let estoque = ss.getSheetByName(ABA_ESTOQUE);
+  --text:#ffffff;
+  --text2:#b6bcc8;
 
-  if (!estoque) {
+  --primary:#6ea8fe;
+  --success:#38d996;
+  --danger:#ff5c5c;
+  --warning:#ffb547;
 
-    estoque = ss.insertSheet(ABA_ESTOQUE);
+  --border:#2d3440;
 
-    estoque.getRange(1,1,1,9).setValues([[
-      'ID',
-      'Produto',
-      'Categoria',
-      'Quantidade',
-      'Compra',
-      'Venda',
-      'Lucro',
-      'Margem %',
-      'Última Atualização'
-    ]]);
-
-    estoque.setFrozenRows(1);
-
-  }
-
-  // ===== ABA MOVIMENTOS =====
-  let mov = ss.getSheetByName(ABA_MOV);
-
-  if (!mov) {
-
-    mov = ss.insertSheet(ABA_MOV);
-
-    mov.getRange(1,1,1,5).setValues([[
-      'Data',
-      'Tipo',
-      'Produto',
-      'Quantidade',
-      'Valor'
-    ]]);
-
-    mov.setFrozenRows(1);
-
-  }
-
-  formatarPlanilha();
-
-  return 'Sistema configurado com sucesso!';
-}
-
-// ======================================================
-// FORMATAR PLANILHAS
-// ======================================================
-
-function formatarPlanilha() {
-
-  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-
-  const estoque = ss.getSheetByName(ABA_ESTOQUE);
-  const mov = ss.getSheetByName(ABA_MOV);
-
-  // Cabeçalhos
-  estoque.getRange('A1:I1')
-    .setBackground('#111111')
-    .setFontColor('#ffffff')
-    .setFontWeight('bold');
-
-  mov.getRange('A1:E1')
-    .setBackground('#111111')
-    .setFontColor('#ffffff')
-    .setFontWeight('bold');
-
-  // Largura colunas
-  estoque.setColumnWidths(1,9,160);
-  mov.setColumnWidths(1,5,160);
+  --shadow:0 8px 25px rgba(0,0,0,.25);
 
 }
 
-// ======================================================
-// API GET
-// ======================================================
+body.light{
 
-function doGet(e) {
+  --bg:#f5f7fb;
+  --card:#ffffff;
+  --card2:#eef2f7;
 
-  try {
+  --text:#111827;
+  --text2:#6b7280;
 
-    const action = e.parameter.action;
+  --primary:#2563eb;
+  --success:#059669;
+  --danger:#dc2626;
+  --warning:#d97706;
 
-    if (action === 'produtos') {
-      return listarProdutos();
-    }
+  --border:#dbe1ea;
 
-    return output({
-      success: true,
-      message: 'API online'
-    });
+  --shadow:0 8px 25px rgba(0,0,0,.08);
 
-  } catch(err) {
+}
 
-    return output({
-      success: false,
-      error: err.toString()
-    });
+*{
+  margin:0;
+  padding:0;
+  box-sizing:border-box;
+}
 
+body{
+
+  background:var(--bg);
+  color:var(--text);
+
+  font-family:'Poppins',sans-serif;
+
+  transition:.3s;
+
+}
+
+header{
+
+  width:100%;
+  padding:20px 30px;
+
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+
+  background:var(--card);
+
+  border-bottom:1px solid var(--border);
+
+  position:sticky;
+  top:0;
+  z-index:100;
+
+}
+
+.logo{
+
+  font-size:1.5rem;
+  font-weight:700;
+
+  color:var(--primary);
+
+}
+
+.toggle{
+
+  background:var(--card2);
+
+  border:1px solid var(--border);
+
+  color:var(--text);
+
+  padding:10px 15px;
+
+  border-radius:10px;
+
+  cursor:pointer;
+
+  transition:.3s;
+
+}
+
+.toggle:hover{
+
+  transform:scale(1.05);
+
+}
+
+.container{
+
+  max-width:1400px;
+  margin:auto;
+
+  padding:30px;
+
+}
+
+.grid{
+
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+
+  gap:20px;
+
+  margin-bottom:30px;
+
+}
+
+.card{
+
+  background:var(--card);
+
+  border:1px solid var(--border);
+
+  border-radius:18px;
+
+  padding:25px;
+
+  box-shadow:var(--shadow);
+
+}
+
+.card h3{
+
+  font-size:.9rem;
+  color:var(--text2);
+
+  margin-bottom:10px;
+
+}
+
+.card h1{
+
+  font-size:2rem;
+
+}
+
+.form-area{
+
+  background:var(--card);
+
+  border:1px solid var(--border);
+
+  border-radius:20px;
+
+  padding:25px;
+
+  margin-bottom:30px;
+
+  box-shadow:var(--shadow);
+
+}
+
+.form-title{
+
+  font-size:1.2rem;
+  font-weight:600;
+
+  margin-bottom:20px;
+
+}
+
+.form-grid{
+
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+
+  gap:15px;
+
+}
+
+.input-group{
+
+  display:flex;
+  flex-direction:column;
+
+}
+
+.input-group label{
+
+  margin-bottom:8px;
+
+  font-size:.9rem;
+
+  color:var(--text2);
+
+}
+
+.input-group input{
+
+  background:var(--card2);
+
+  border:1px solid var(--border);
+
+  color:var(--text);
+
+  padding:14px;
+
+  border-radius:12px;
+
+  outline:none;
+
+  transition:.3s;
+
+}
+
+.input-group input:focus{
+
+  border-color:var(--primary);
+
+}
+
+.btn{
+
+  margin-top:25px;
+
+  width:100%;
+
+  border:none;
+
+  padding:15px;
+
+  border-radius:12px;
+
+  cursor:pointer;
+
+  font-weight:600;
+
+  font-size:1rem;
+
+  transition:.3s;
+
+}
+
+.btn-primary{
+
+  background:var(--primary);
+  color:white;
+
+}
+
+.btn-primary:hover{
+
+  opacity:.9;
+  transform:translateY(-2px);
+
+}
+
+.table-area{
+
+  background:var(--card);
+
+  border:1px solid var(--border);
+
+  border-radius:20px;
+
+  overflow:hidden;
+
+  box-shadow:var(--shadow);
+
+}
+
+.table-header{
+
+  padding:20px;
+
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+
+}
+
+.table-header input{
+
+  width:250px;
+
+  background:var(--card2);
+
+  border:1px solid var(--border);
+
+  padding:12px;
+
+  border-radius:10px;
+
+  color:var(--text);
+
+}
+
+table{
+
+  width:100%;
+  border-collapse:collapse;
+
+}
+
+thead{
+
+  background:var(--card2);
+
+}
+
+th, td{
+
+  padding:16px;
+  text-align:left;
+
+}
+
+th{
+
+  color:var(--text2);
+  font-size:.9rem;
+
+}
+
+tbody tr{
+
+  border-top:1px solid var(--border);
+
+  transition:.2s;
+
+}
+
+tbody tr:hover{
+
+  background:rgba(255,255,255,.03);
+
+}
+
+.badge{
+
+  padding:6px 12px;
+
+  border-radius:30px;
+
+  font-size:.8rem;
+  font-weight:600;
+
+}
+
+.success{
+
+  background:rgba(56,217,150,.15);
+  color:var(--success);
+
+}
+
+.danger{
+
+  background:rgba(255,92,92,.15);
+  color:var(--danger);
+
+}
+
+.actions{
+
+  display:flex;
+  gap:10px;
+
+}
+
+.btn-action{
+
+  border:none;
+
+  padding:10px 14px;
+
+  border-radius:10px;
+
+  cursor:pointer;
+
+  color:white;
+
+  font-weight:600;
+
+}
+
+.edit{
+
+  background:var(--warning);
+
+}
+
+.delete{
+
+  background:var(--danger);
+
+}
+
+.sell{
+
+  background:var(--success);
+
+}
+
+@media(max-width:900px){
+
+  table{
+    min-width:1100px;
   }
 
 }
 
-// ======================================================
-// API POST
-// ======================================================
+</style>
+</head>
+<body>
 
-function doPost(e) {
+<header>
 
-  try {
+  <div class="logo">
+    🛒 Vendinha Terceirão
+  </div>
 
-    const body = JSON.parse(e.postData.contents);
+  <button class="toggle" onclick="toggleTheme()">
+    🌙 / ☀️
+  </button>
 
-    switch(body.action) {
+</header>
 
-      case 'add':
-        return adicionarProduto(body);
+<div class="container">
 
-      case 'edit':
-        return editarProduto(body);
+  <div class="grid">
 
-      case 'delete':
-        return removerProduto(body.id);
+    <div class="card">
+      <h3>Total Produtos</h3>
+      <h1 id="totalProdutos">0</h1>
+    </div>
 
-      case 'sell':
-        return registrarVenda(body);
+    <div class="card">
+      <h3>Total Estoque</h3>
+      <h1 id="totalEstoque">0</h1>
+    </div>
 
-      default:
-        return output({
-          success: false,
-          error: 'Ação inválida'
-        });
+    <div class="card">
+      <h3>Lucro Potencial</h3>
+      <h1 id="lucroTotal">R$ 0</h1>
+    </div>
 
-    }
+    <div class="card">
+      <h3>Baixo Estoque</h3>
+      <h1 id="baixoEstoque">0</h1>
+    </div>
 
-  } catch(err) {
+  </div>
 
-    return output({
-      success: false,
-      error: err.toString()
-    });
+  <div class="form-area">
 
-  }
+    <div class="form-title">
+      Adicionar Produto
+    </div>
 
-}
+    <div class="form-grid">
 
-// ======================================================
-// LISTAR PRODUTOS
-// ======================================================
+      <div class="input-group">
+        <label>Produto</label>
+        <input type="text" id="produto">
+      </div>
 
-function listarProdutos() {
+      <div class="input-group">
+        <label>Categoria</label>
+        <input type="text" id="categoria">
+      </div>
 
-  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+      <div class="input-group">
+        <label>Quantidade</label>
+        <input type="number" id="quantidade">
+      </div>
 
-  const sheet = ss.getSheetByName(ABA_ESTOQUE);
+      <div class="input-group">
+        <label>Preço Compra</label>
+        <input type="number" id="compra">
+      </div>
 
-  const data = sheet.getDataRange().getValues();
+      <div class="input-group">
+        <label>Preço Venda</label>
+        <input type="number" id="venda">
+      </div>
 
-  if (data.length <= 1) {
-    return output({
-      success: true,
-      produtos: []
-    });
-  }
+    </div>
 
-  const produtos = data.slice(1).map(row => ({
+    <button class="btn btn-primary" onclick="adicionarProduto()">
+      + Adicionar Produto
+    </button>
 
-    id: row[0],
-    produto: row[1],
-    categoria: row[2],
-    quantidade: Number(row[3]),
-    compra: Number(row[4]),
-    venda: Number(row[5]),
-    lucro: Number(row[6]),
-    margem: Number(row[7]),
-    atualizado: row[8]
+  </div>
 
-  }));
+  <div class="table-area">
 
-  return output({
-    success: true,
-    produtos
-  });
+    <div class="table-header">
 
-}
+      <h2>Produtos</h2>
 
-// ======================================================
-// ADICIONAR PRODUTO
-// ======================================================
+      <input
+        type="text"
+        id="busca"
+        placeholder="Buscar produto..."
+        onkeyup="renderProdutos()"
+      >
 
-function adicionarProduto(body) {
+    </div>
 
-  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    <div style="overflow:auto">
 
-  const sheet = ss.getSheetByName(ABA_ESTOQUE);
+      <table>
 
-  const lucro = body.venda - body.compra;
+        <thead>
 
-  const margem = ((lucro / body.compra) * 100);
+          <tr>
+            <th>Produto</th>
+            <th>Categoria</th>
+            <th>Qtd</th>
+            <th>Compra</th>
+            <th>Venda</th>
+            <th>Lucro</th>
+            <th>Margem</th>
+            <th>Status</th>
+            <th>Ações</th>
+          </tr>
 
-  const row = [
-    Date.now(),
-    body.produto,
-    body.categoria,
-    body.quantidade,
-    body.compra,
-    body.venda,
-    lucro,
-    margem,
-    new Date()
-  ];
+        </thead>
 
-  sheet.appendRow(row);
+        <tbody id="tbody"></tbody>
 
-  registrarMovimento(
-    'ENTRADA',
-    body.produto,
-    body.quantidade,
-    body.venda
+      </table>
+
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+
+const API = 'https://script.google.com/macros/s/AKfycby5O_AeDNZ5aLb1sJ3aq0a9rfPZTzUygaM-nXanprscnKcHhAcgsrxJs5Gwg_q2diw8SA/exec';
+
+let produtos = [];
+
+function toggleTheme(){
+
+  document.body.classList.toggle('light');
+
+  localStorage.setItem(
+    'theme',
+    document.body.classList.contains('light')
+      ? 'light'
+      : 'dark'
   );
 
-  return output({
-    success: true
-  });
+}
+
+if(localStorage.getItem('theme') === 'light'){
+  document.body.classList.add('light');
+}
+
+async function carregarProdutos(){
+
+  const res = await fetch(API + '?action=produtos');
+
+  const data = await res.json();
+
+  produtos = data.produtos || [];
+
+  renderProdutos();
 
 }
 
-// ======================================================
-// EDITAR PRODUTO
-// ======================================================
+function renderProdutos(){
 
-function editarProduto(body) {
+  const busca = document
+    .getElementById('busca')
+    .value
+    .toLowerCase();
 
-  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const tbody = document.getElementById('tbody');
 
-  const sheet = ss.getSheetByName(ABA_ESTOQUE);
+  tbody.innerHTML = '';
 
-  const data = sheet.getDataRange().getValues();
+  let estoque = 0;
+  let lucro = 0;
+  let baixo = 0;
 
-  for (let i = 1; i < data.length; i++) {
+  produtos
+  .filter(p =>
+    p.produto.toLowerCase().includes(busca)
+  )
+  .forEach(p => {
 
-    if (String(data[i][0]) === String(body.id)) {
+    estoque += Number(p.quantidade);
 
-      const lucro = body.venda - body.compra;
+    lucro +=
+      (p.venda - p.compra)
+      * p.quantidade;
 
-      const margem = ((lucro / body.compra) * 100);
-
-      sheet.getRange(i + 1, 2, 1, 8).setValues([[
-        body.produto,
-        body.categoria,
-        body.quantidade,
-        body.compra,
-        body.venda,
-        lucro,
-        margem,
-        new Date()
-      ]]);
-
-      registrarMovimento(
-        'EDIÇÃO',
-        body.produto,
-        body.quantidade,
-        body.venda
-      );
-
-      break;
-
+    if(p.quantidade <= 5){
+      baixo++;
     }
 
-  }
+    tbody.innerHTML += `
 
-  return output({
-    success: true
+      <tr>
+
+        <td>${p.produto}</td>
+
+        <td>${p.categoria}</td>
+
+        <td>${p.quantidade}</td>
+
+        <td>R$ ${p.compra}</td>
+
+        <td>R$ ${p.venda}</td>
+
+        <td>
+          R$ ${(p.venda - p.compra).toFixed(2)}
+        </td>
+
+        <td>
+          ${p.margem.toFixed(1)}%
+        </td>
+
+        <td>
+
+          ${
+            p.quantidade <= 5
+            ? '<span class="badge danger">Baixo</span>'
+            : '<span class="badge success">OK</span>'
+          }
+
+        </td>
+
+        <td>
+
+          <div class="actions">
+
+            <button
+              class="btn-action sell"
+            >
+              Venda
+            </button>
+
+            <button
+              class="btn-action edit"
+            >
+              Editar
+            </button>
+
+            <button
+              class="btn-action delete"
+            >
+              Excluir
+            </button>
+
+          </div>
+
+        </td>
+
+      </tr>
+
+    `;
+
   });
 
+  document.getElementById('totalProdutos')
+    .innerText = produtos.length;
+
+  document.getElementById('totalEstoque')
+    .innerText = estoque;
+
+  document.getElementById('lucroTotal')
+    .innerText = 'R$ ' + lucro.toFixed(2);
+
+  document.getElementById('baixoEstoque')
+    .innerText = baixo;
+
 }
 
-// ======================================================
-// REMOVER PRODUTO
-// ======================================================
+async function adicionarProduto(){
 
-function removerProduto(id) {
+  const body = {
 
-  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    action:'add',
 
-  const sheet = ss.getSheetByName(ABA_ESTOQUE);
+    produto:
+      document.getElementById('produto').value,
 
-  const data = sheet.getDataRange().getValues();
+    categoria:
+      document.getElementById('categoria').value,
 
-  for (let i = 1; i < data.length; i++) {
+    quantidade:Number(
+      document.getElementById('quantidade').value
+    ),
 
-    if (String(data[i][0]) === String(id)) {
+    compra:Number(
+      document.getElementById('compra').value
+    ),
 
-      registrarMovimento(
-        'EXCLUSÃO',
-        data[i][1],
-        data[i][3],
-        data[i][5]
-      );
+    venda:Number(
+      document.getElementById('venda').value
+    )
 
-      sheet.deleteRow(i + 1);
+  };
 
-      break;
+  await fetch(API,{
 
-    }
+    method:'POST',
 
-  }
+    body:JSON.stringify(body)
 
-  return output({
-    success: true
   });
 
-}
+  document
+    .querySelectorAll('input')
+    .forEach(i => i.value = '');
 
-// ======================================================
-// REGISTRAR VENDA
-// ======================================================
-
-function registrarVenda(body) {
-
-  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-
-  const sheet = ss.getSheetByName(ABA_ESTOQUE);
-
-  const data = sheet.getDataRange().getValues();
-
-  for (let i = 1; i < data.length; i++) {
-
-    if (String(data[i][0]) === String(body.id)) {
-
-      let qtdAtual = Number(data[i][3]);
-
-      qtdAtual -= Number(body.quantidade);
-
-      sheet.getRange(i + 1, 4).setValue(qtdAtual);
-
-      registrarMovimento(
-        'VENDA',
-        data[i][1],
-        body.quantidade,
-        data[i][5]
-      );
-
-      break;
-
-    }
-
-  }
-
-  return output({
-    success: true
-  });
+  carregarProdutos();
 
 }
 
-// ======================================================
-// HISTÓRICO
-// ======================================================
+carregarProdutos();
 
-function registrarMovimento(tipo, produto, quantidade, valor) {
+</script>
 
-  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-
-  const mov = ss.getSheetByName(ABA_MOV);
-
-  mov.appendRow([
-    new Date(),
-    tipo,
-    produto,
-    quantidade,
-    valor
-  ]);
-
-}
-
-// ======================================================
-// JSON
-// ======================================================
-
-function output(data) {
-
-  return ContentService
-    .createTextOutput(JSON.stringify(data))
-    .setMimeType(ContentService.MimeType.JSON);
-
-}
+</body>
+</html>
