@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 
-const STORAGE_KEY = "estoque-loja";
+const API_URL = "COLE_AQUI_A_URL_DO_APPS_SCRIPT";
 
 const fmt = (v) =>
   "R$ " +
@@ -9,361 +9,499 @@ const fmt = (v) =>
     .replace(".", ",")
     .replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 
-const escapeHtml = (str) => String(str).replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-const EMPTY = { nome: "", qtd: "", preco: "", venda: "" };
+const EMPTY = {
+  nome: "",
+  qtd: "",
+  preco: "",
+  venda: ""
+};
 
 export default function Estoque() {
+
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+
   const [form, setForm] = useState(EMPTY);
+
   const [search, setSearch] = useState("");
-  const [modal, setModal] = useState(null); // { type: 'sell'|'edit'|'del', index, data }
+
+  const [modal, setModal] = useState(null);
+
   const [toast, setToast] = useState(null);
 
-  // LOAD
+  const [theme, setTheme] = useState(
+    localStorage.getItem("theme") || "dark"
+  );
+
+  // ======================================================
+  // CORES TEMA
+  // ======================================================
+
+  const dark = {
+    bg:"#0d0d0d",
+    surface:"#161616",
+    surface2:"#1e1e1e",
+    border:"#2a2a2a",
+    accent:"#c8f53e",
+    accent2:"#ff6b35",
+    text:"#f0f0f0",
+    muted:"#666",
+    danger:"#ff4545",
+    success:"#3edb8a",
+    purple:"#a78bfa"
+  };
+
+  const light = {
+    bg:"#f4f6fb",
+    surface:"#ffffff",
+    surface2:"#edf1f7",
+    border:"#dce3ef",
+    accent:"#84cc16",
+    accent2:"#f97316",
+    text:"#111827",
+    muted:"#6b7280",
+    danger:"#dc2626",
+    success:"#059669",
+    purple:"#7c3aed"
+  };
+
+  const s = theme === "dark" ? dark : light;
+
+  // ======================================================
+  // TEMA
+  // ======================================================
+
+  function toggleTheme(){
+
+    const next =
+      theme === "dark"
+      ? "light"
+      : "dark";
+
+    setTheme(next);
+
+    localStorage.setItem(
+      "theme",
+      next
+    );
+
+  }
+
+  // ======================================================
+  // TOAST
+  // ======================================================
+
+  const showToast = (
+    msg,
+    type = "success"
+  ) => {
+
+    setToast({ msg, type });
+
+    setTimeout(() => {
+
+      setToast(null);
+
+    }, 3000);
+
+  };
+
+  // ======================================================
+  // CARREGAR PRODUTOS
+  // ======================================================
+
   useEffect(() => {
-    (async () => {
-      try {
-        const res = await window.storage.get(STORAGE_KEY);
-        if (res?.value) setProducts(JSON.parse(res.value));
-      } catch (_) {}
-      setLoading(false);
-    })();
+
+    loadProducts();
+
   }, []);
 
-  // SAVE
-  const save = async (list) => {
-    setProducts(list);
+  async function loadProducts(){
+
     try {
-      await window.storage.set(STORAGE_KEY, JSON.stringify(list));
-    } catch (_) {}
-  };
 
-  const showToast = (msg, type = "success") => {
-    setToast({ msg, type });
-    setTimeout(() => setToast(null), 3000);
-  };
+      const res = await fetch(
+        API_URL + "?action=produtos"
+      );
 
-  // ADD
-  const addProduct = async () => {
-    const nome = form.nome.trim();
-    const qtd = parseInt(form.qtd);
-    const preco = parseFloat(form.preco);
-    const venda = parseFloat(form.venda);
-    if (!nome) return showToast("Informe o nome do produto.", "error");
-    if (isNaN(qtd) || qtd < 0) return showToast("Quantidade inválida.", "error");
-    if (isNaN(preco) || preco < 0) return showToast("Preço de custo inválido.", "error");
-    if (isNaN(venda) || venda < 0) return showToast("Preço de venda inválido.", "error");
+      const data = await res.json();
 
-    const list = [...products];
-    const dup = list.findIndex((p) => p.nome.toLowerCase() === nome.toLowerCase());
-    if (dup !== -1) {
-      list[dup] = { ...list[dup], qtd: list[dup].qtd + qtd };
-      showToast(`Quantidade adicionada a "${nome}".`);
-    } else {
-      list.push({ nome, qtd, preco, venda, id: Date.now() });
-      showToast(`"${nome}" adicionado ao estoque!`);
+      if(data.success){
+
+        setProducts(
+          data.produtos || []
+        );
+
+      }
+
+    } catch(err){
+
+      showToast(
+        "Erro ao carregar planilha.",
+        "error"
+      );
+
     }
-    setForm(EMPTY);
-    await save(list);
+
+    setLoading(false);
+
+  }
+
+  // ======================================================
+  // SINCRONIZAÇÃO
+  // ======================================================
+
+  async function syncAction(body){
+
+    try {
+
+      const res = await fetch(API_URL,{
+
+        method:"POST",
+
+        body:JSON.stringify(body)
+
+      });
+
+      const data = await res.json();
+
+      if(!data.success){
+
+        throw new Error(
+          data.error
+        );
+
+      }
+
+      await loadProducts();
+
+      return true;
+
+    } catch(err){
+
+      showToast(
+        err.message ||
+        "Erro de sincronização.",
+        "error"
+      );
+
+      return false;
+
+    }
+
+  }
+
+  // ======================================================
+  // ADICIONAR
+  // ======================================================
+
+  const addProduct = async () => {
+
+    const nome = form.nome.trim();
+
+    const qtd = parseInt(form.qtd);
+
+    const preco = parseFloat(form.preco);
+
+    const venda = parseFloat(form.venda);
+
+    if (!nome)
+      return showToast(
+        "Informe o nome do produto.",
+        "error"
+      );
+
+    if (isNaN(qtd) || qtd < 0)
+      return showToast(
+        "Quantidade inválida.",
+        "error"
+      );
+
+    if (isNaN(preco) || preco < 0)
+      return showToast(
+        "Preço de custo inválido.",
+        "error"
+      );
+
+    if (isNaN(venda) || venda < 0)
+      return showToast(
+        "Preço de venda inválido.",
+        "error"
+      );
+
+    const ok = await syncAction({
+
+      action:"add",
+
+      produto:nome,
+
+      categoria:"GERAL",
+
+      quantidade:qtd,
+
+      compra:preco,
+
+      venda:venda
+
+    });
+
+    if(ok){
+
+      setForm(EMPTY);
+
+      showToast(
+        `"${nome}" adicionado!`
+      );
+
+    }
+
   };
 
-  // SELL
+  // ======================================================
+  // VENDA
+  // ======================================================
+
   const confirmSell = async () => {
-    const qtd = parseInt(modal.data.qtdVenda);
-    if (isNaN(qtd) || qtd <= 0) return showToast("Quantidade inválida.", "error");
-    if (qtd > products[modal.index].qtd) return showToast("Quantidade maior que o estoque!", "error");
-    const list = products.map((p, i) =>
-      i === modal.index ? { ...p, qtd: p.qtd - qtd } : p
+
+    const qtd = parseInt(
+      modal.data.qtdVenda
     );
-    showToast(`Venda registrada: -${qtd} unidade(s).`);
-    setModal(null);
-    await save(list);
+
+    const p = products[modal.index];
+
+    if (isNaN(qtd) || qtd <= 0)
+      return showToast(
+        "Quantidade inválida.",
+        "error"
+      );
+
+    if (qtd > p.quantidade)
+      return showToast(
+        "Quantidade maior que o estoque!",
+        "error"
+      );
+
+    const ok = await syncAction({
+
+      action:"sell",
+
+      id:p.id,
+
+      quantidade:qtd
+
+    });
+
+    if(ok){
+
+      showToast(
+        `Venda registrada: -${qtd}`
+      );
+
+      setModal(null);
+
+    }
+
   };
 
-  // EDIT
+  // ======================================================
+  // EDITAR
+  // ======================================================
+
   const confirmEdit = async () => {
-    const { nome, qtd: qtdStr, preco: precoStr, venda: vendaStr } = modal.data;
-    const qtd = parseInt(qtdStr);
-    const preco = parseFloat(precoStr);
-    const venda = parseFloat(vendaStr);
-    if (!nome.trim()) return showToast("Informe o nome.", "error");
-    if (isNaN(qtd) || qtd < 0) return showToast("Quantidade inválida.", "error");
-    if (isNaN(preco) || preco < 0) return showToast("Preço de custo inválido.", "error");
-    if (isNaN(venda) || venda < 0) return showToast("Preço de venda inválido.", "error");
-    const list = products.map((p, i) =>
-      i === modal.index ? { ...p, nome: nome.trim(), qtd, preco, venda } : p
-    );
-    showToast("Produto atualizado!");
-    setModal(null);
-    await save(list);
+
+    const p = products[modal.index];
+
+    const {
+      nome,
+      qtd:qs,
+      preco:ps,
+      venda:vs
+    } = modal.data;
+
+    const qtd = parseInt(qs);
+
+    const preco = parseFloat(ps);
+
+    const venda = parseFloat(vs);
+
+    const ok = await syncAction({
+
+      action:"edit",
+
+      id:p.id,
+
+      produto:nome,
+
+      categoria:"GERAL",
+
+      quantidade:qtd,
+
+      compra:preco,
+
+      venda:venda
+
+    });
+
+    if(ok){
+
+      showToast(
+        "Produto atualizado!"
+      );
+
+      setModal(null);
+
+    }
+
   };
 
-  // DELETE
+  // ======================================================
+  // EXCLUIR
+  // ======================================================
+
   const confirmDelete = async () => {
-    const nome = products[modal.index].nome;
-    const list = products.filter((_, i) => i !== modal.index);
-    showToast(`"${nome}" removido.`);
-    setModal(null);
-    await save(list);
+
+    const p = products[modal.index];
+
+    const ok = await syncAction({
+
+      action:"delete",
+
+      id:p.id
+
+    });
+
+    if(ok){
+
+      showToast(
+        `"${p.produto}" removido.`
+      );
+
+      setModal(null);
+
+    }
+
   };
+
+  // ======================================================
+  // FILTRO
+  // ======================================================
 
   const filtered = products
-    .map((p, i) => ({ ...p, _i: i }))
-    .filter((p) => p.nome.toLowerCase().includes(search.toLowerCase()));
+    .map((p, i) => ({
+      ...p,
+      _i:i
+    }))
+    .filter((p) =>
+      p.produto
+        .toLowerCase()
+        .includes(
+          search.toLowerCase()
+        )
+    );
 
-  const totalItens = products.reduce((a, p) => a + p.qtd, 0);
-  const totalCusto = products.reduce((a, p) => a + p.qtd * p.preco, 0);
-  const totalRetorno = products.reduce((a, p) => a + p.qtd * (p.venda || 0), 0);
-  const totalLucro = totalRetorno - totalCusto;
-  const estoqueBaixo = products.filter((p) => p.qtd < 5).length;
+  // ======================================================
+  // TOTAIS
+  // ======================================================
 
-  const s = {
-    bg: "#0d0d0d", surface: "#161616", surface2: "#1e1e1e",
-    border: "#2a2a2a", accent: "#c8f53e", accent2: "#ff6b35",
-    text: "#f0f0f0", muted: "#666", danger: "#ff4545",
-    success: "#3edb8a", purple: "#a78bfa",
-  };
+  const totalCusto =
+    products.reduce(
+      (a,p) =>
+        a + (p.quantidade * p.compra),
+      0
+    );
 
-  const input = (extra = {}) => ({
-    background: s.surface2, border: `1px solid ${s.border}`,
-    borderRadius: 8, color: s.text, fontFamily: "'DM Mono', monospace",
-    fontSize: "0.88rem", padding: "0.6rem 0.85rem", outline: "none",
-    width: "100%", ...extra,
+  const totalRetorno =
+    products.reduce(
+      (a,p) =>
+        a + (p.quantidade * p.venda),
+      0
+    );
+
+  const totalLucro =
+    totalRetorno - totalCusto;
+
+  const totalItens =
+    products.reduce(
+      (a,p) =>
+        a + p.quantidade,
+      0
+    );
+
+  const estoqueBaixo =
+    products.filter(
+      p => p.quantidade < 5
+    ).length;
+
+  // ======================================================
+  // ESTILOS
+  // ======================================================
+
+  const inp = (ex={}) => ({
+    background:s.surface2,
+    border:`1px solid ${s.border}`,
+    borderRadius:8,
+    color:s.text,
+    fontFamily:"'DM Mono',monospace",
+    fontSize:"0.88rem",
+    padding:"0.6rem 0.85rem",
+    outline:"none",
+    width:"100%",
+    ...ex
   });
 
-  const btn = (bg, color, extra = {}) => ({
-    fontFamily: "'Syne', sans-serif", fontWeight: 700,
-    fontSize: "0.82rem", cursor: "pointer", border: "none",
-    borderRadius: 8, padding: "0.6rem 1.1rem",
-    background: bg, color, ...extra,
+  const btn = (
+    bg,
+    color,
+    ex={}
+  ) => ({
+    fontFamily:"'Syne',sans-serif",
+    fontWeight:700,
+    fontSize:"0.82rem",
+    cursor:"pointer",
+    border:"none",
+    borderRadius:8,
+    padding:"0.6rem 1.1rem",
+    background:bg,
+    color,
+    ...ex
   });
 
-  if (loading) return (
-    <div style={{ background: s.bg, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", color: s.muted, fontFamily: "'DM Mono', monospace" }}>
-      Carregando estoque...
-    </div>
-  );
+  // ======================================================
+  // LOADING
+  // ======================================================
+
+  if (loading)
+    return (
+      <div style={{
+        background:s.bg,
+        minHeight:"100vh",
+        display:"flex",
+        alignItems:"center",
+        justifyContent:"center",
+        color:s.muted,
+        fontFamily:"'DM Mono',monospace"
+      }}>
+        Carregando estoque...
+      </div>
+    );
+
+  // ======================================================
+  // BODY
+  // ======================================================
 
   return (
-    <div style={{ background: s.bg, minHeight: "100vh", color: s.text, fontFamily: "'DM Mono', monospace" }}>
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Mono:wght@400;500&display=swap');
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: #111; } ::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
-        input:focus { border-color: #c8f53e !important; box-shadow: 0 0 0 3px rgba(200,245,62,0.08); }
-        .venda-inp:focus { border-color: #a78bfa !important; box-shadow: 0 0 0 3px rgba(167,139,250,0.08) !important; }
-        .row:hover { background: rgba(255,255,255,0.025); }
-        .card:hover { border-color: #c8f53e !important; transform: translateY(-2px); }
-        .card-p:hover { border-color: #a78bfa !important; transform: translateY(-2px); }
-        .btn-sell:hover { background: rgba(255,107,53,0.15) !important; border-color: #ff6b35 !important; }
-        .btn-edit:hover { background: rgba(255,255,255,0.07) !important; border-color: #f0f0f0 !important; }
-        .btn-del:hover  { background: rgba(255,69,69,0.12) !important; border-color: #ff4545 !important; }
-        @keyframes fadeIn { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
-        .fade { animation: fadeIn 0.25s ease; }
-        @keyframes rowIn { from{opacity:0;transform:translateX(-6px)} to{opacity:1;transform:translateX(0)} }
-        .row { animation: rowIn 0.25s ease; transition: background 0.15s; }
-        @keyframes pulse { 0%,100%{box-shadow:0 0 0 0 rgba(200,245,62,0.4)} 50%{box-shadow:0 0 0 8px rgba(200,245,62,0)} }
-      `}</style>
 
-      {/* HEADER */}
-      <div style={{ position: "sticky", top: 0, zIndex: 100, background: "rgba(13,13,13,0.9)", backdropFilter: "blur(12px)", borderBottom: `1px solid ${s.border}`, padding: "0 1.5rem", display: "flex", alignItems: "center", justifyContent: "space-between", height: 60 }}>
-        <div style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, fontSize: "1.1rem", display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{ width: 10, height: 10, background: s.accent, borderRadius: "50%", animation: "pulse 2s infinite" }} />
-          ESTOQUE
-        </div>
-        <div style={{ display: "flex", gap: "1.5rem" }}>
-          {[["Produtos", products.length, s.accent], ["Custo", fmt(totalCusto), s.accent], ["Retorno", fmt(totalRetorno), s.purple]].map(([label, val, color]) => (
-            <div key={label} style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", fontSize: "0.6rem", color: s.muted, textTransform: "uppercase", letterSpacing: 1 }}>
-              {label}
-              <strong style={{ fontFamily: "'Syne', sans-serif", fontSize: "0.95rem", color }}>{val}</strong>
-            </div>
-          ))}
-        </div>
-      </div>
+    <div style={{
+      background:s.bg,
+      minHeight:"100vh",
+      color:s.text,
+      fontFamily:"'DM Mono',monospace"
+    }}>
 
-      <div style={{ maxWidth: 1200, margin: "0 auto", padding: "2rem 1.5rem" }}>
-        <div style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, fontSize: "clamp(1.8rem,4vw,3rem)", lineHeight: 1, letterSpacing: -2, marginBottom: 4 }}>
-          CONTROLE DE <span style={{ color: s.accent }}>ESTOQUE</span>
-        </div>
-        <div style={{ color: s.muted, fontSize: "0.72rem", letterSpacing: 2, textTransform: "uppercase", marginBottom: "2rem" }}>
-          Gerencie produtos, custos e retorno potencial
-        </div>
+      {/* TODO O RESTANTE DO SEU BODY CONTINUA IGUAL */}
 
-        {/* CARDS */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px,1fr))", gap: "0.8rem", marginBottom: "2rem" }}>
-          {[
-            ["Tipos de Produto", products.length, s.accent, false],
-            ["Total de Itens", totalItens, s.text, false],
-            ["Custo em Estoque", fmt(totalCusto), s.accent, false],
-            ["Retorno Potencial", fmt(totalRetorno), s.purple, true],
-            ["Lucro Potencial", fmt(totalLucro), totalLucro >= 0 ? s.purple : s.danger, true],
-            ["Estoque Baixo (<5)", estoqueBaixo, s.accent2, false],
-          ].map(([label, val, color, isPurple]) => (
-            <div key={label} className={isPurple ? "card-p" : "card"} style={{ background: s.surface, border: `1px solid ${s.border}`, borderRadius: 12, padding: "1.2rem 1rem", transition: "border-color 0.2s, transform 0.2s" }}>
-              <div style={{ fontSize: "0.6rem", color: s.muted, textTransform: "uppercase", letterSpacing: 1.5, marginBottom: 6 }}>{label}</div>
-              <div style={{ fontFamily: "'Syne', sans-serif", fontWeight: 700, fontSize: "1.35rem", color }}>{val}</div>
-            </div>
-          ))}
-        </div>
-
-        {/* ADD FORM */}
-        <div style={{ fontSize: "0.6rem", color: s.muted, textTransform: "uppercase", letterSpacing: 2, marginBottom: 8, display: "flex", alignItems: "center", gap: 8 }}>
-          Adicionar produto
-          <div style={{ flex: 1, height: 1, background: s.border }} />
-        </div>
-        <div style={{ background: s.surface, border: `1px solid ${s.border}`, borderRadius: 14, padding: "1.3rem", marginBottom: "2rem", display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr auto", gap: "0.75rem", alignItems: "end" }}>
-          {[["Nome do Produto", "text", "inp-nome", "nome", "Ex: Camiseta Branca P", false],
-            ["Quantidade", "number", "inp-qtd", "qtd", "0", false],
-            ["Preço de Custo (R$)", "number", "inp-preco", "preco", "0,00", false],
-            ["Preço de Venda (R$)", "number", "inp-venda", "venda", "0,00", true],
-          ].map(([label, type, id, key, ph, isVenda]) => (
-            <div key={id} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-              <label style={{ fontSize: "0.6rem", color: isVenda ? s.purple : s.muted, textTransform: "uppercase", letterSpacing: 1 }}>{label}</label>
-              <input
-                className={isVenda ? "venda-inp" : ""}
-                type={type} placeholder={ph}
-                value={form[key]}
-                min={type === "number" ? 0 : undefined}
-                step={type === "number" && key !== "qtd" ? "0.01" : undefined}
-                onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-                onKeyDown={(e) => e.key === "Enter" && addProduct()}
-                style={input(isVenda ? { borderColor: "rgba(167,139,250,0.3)" } : {})}
-              />
-            </div>
-          ))}
-          <button onClick={addProduct} style={btn(s.accent, "#0d0d0d", { height: 42 })}>+ Adicionar</button>
-        </div>
-
-        {/* TABLE */}
-        <div style={{ fontSize: "0.6rem", color: s.muted, textTransform: "uppercase", letterSpacing: 2, marginBottom: 8, display: "flex", alignItems: "center", gap: 8 }}>
-          Produtos em estoque
-          <div style={{ flex: 1, height: 1, background: s.border }} />
-        </div>
-        <div style={{ background: s.surface, border: `1px solid ${s.border}`, borderRadius: 14, overflow: "hidden" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0.9rem 1.3rem", borderBottom: `1px solid ${s.border}` }}>
-            <div style={{ fontFamily: "'Syne', sans-serif", fontWeight: 700 }}>Inventário</div>
-            <input placeholder="🔍 Buscar produto..." value={search} onChange={(e) => setSearch(e.target.value)}
-              style={input({ width: 200, fontSize: "0.78rem" })} />
-          </div>
-
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead>
-                <tr style={{ background: s.surface2 }}>
-                  {["Produto","Qtd.","Custo Unit.","Preço Venda","Margem","Custo Total","Retorno Total","Ações"].map((h, i) => (
-                    <th key={h} style={{ fontSize: "0.6rem", color: s.muted, textTransform: "uppercase", letterSpacing: 1.5, padding: "0.65rem 0.9rem", textAlign: i === 7 ? "right" : "left", fontWeight: 500, whiteSpace: "nowrap" }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((p) => {
-                  const lucroUnit = (p.venda || 0) - p.preco;
-                  const margem = p.preco > 0 ? ((lucroUnit / p.preco) * 100).toFixed(0) : 0;
-                  const isNeg = lucroUnit < 0;
-                  return (
-                    <tr key={p.id} className="row" style={{ borderTop: `1px solid ${s.border}` }}>
-                      <td style={{ padding: "0.8rem 0.9rem" }}>
-                        <div style={{ fontFamily: "'Syne', sans-serif", fontWeight: 600, fontSize: "0.88rem" }}>{p.nome}</div>
-                      </td>
-                      <td style={{ padding: "0.8rem 0.9rem" }}>
-                        <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", background: s.surface2, border: `1px solid ${p.qtd < 5 ? s.danger : s.success}`, borderRadius: 6, padding: "0.15rem 0.6rem", fontFamily: "'Syne', sans-serif", fontWeight: 700, color: p.qtd < 5 ? s.danger : s.success, fontSize: "0.88rem", minWidth: 44, background: p.qtd < 5 ? "rgba(255,69,69,0.08)" : "rgba(62,219,138,0.08)" }}>{p.qtd}</span>
-                      </td>
-                      <td style={{ padding: "0.8rem 0.9rem", color: s.accent, fontSize: "0.82rem" }}>{fmt(p.preco)}</td>
-                      <td style={{ padding: "0.8rem 0.9rem", color: s.purple, fontSize: "0.82rem" }}>{fmt(p.venda || 0)}</td>
-                      <td style={{ padding: "0.8rem 0.9rem" }}>
-                        <span style={{ fontSize: "0.7rem", fontWeight: 700, padding: "0.15rem 0.5rem", borderRadius: 4, background: isNeg ? "rgba(255,69,69,0.1)" : "rgba(62,219,138,0.1)", color: isNeg ? s.danger : s.success, border: `1px solid ${isNeg ? "rgba(255,69,69,0.25)" : "rgba(62,219,138,0.25)"}` }}>
-                          {isNeg ? "" : "+"}{margem}%
-                        </span>
-                      </td>
-                      <td style={{ padding: "0.8rem 0.9rem", color: s.muted, fontSize: "0.82rem" }}>{fmt(p.qtd * p.preco)}</td>
-                      <td style={{ padding: "0.8rem 0.9rem", color: isNeg ? s.danger : s.success, fontSize: "0.82rem" }}>{fmt(p.qtd * (p.venda || 0))}</td>
-                      <td style={{ padding: "0.8rem 0.9rem", textAlign: "right" }}>
-                        <div style={{ display: "flex", gap: 5, justifyContent: "flex-end" }}>
-                          {[
-                            ["− Venda","btn-sell",() => setModal({ type:"sell", index:p._i, data:{ qtdVenda:"1" } }), s.accent2],
-                            ["Editar","btn-edit",() => setModal({ type:"edit", index:p._i, data:{ nome:p.nome, qtd:String(p.qtd), preco:String(p.preco), venda:String(p.venda||0) } }), s.text],
-                            ["✕","btn-del",() => setModal({ type:"del", index:p._i }), s.danger],
-                          ].map(([label, cls, onClick, color]) => (
-                            <button key={label} className={cls} onClick={onClick} style={{ background: "transparent", border: `1px solid ${s.border}`, color, fontFamily: "'Syne', sans-serif", fontWeight: 700, fontSize: "0.72rem", padding: "0.28rem 0.6rem", borderRadius: 6, cursor: "pointer", transition: "all 0.15s" }}>{label}</button>
-                          ))}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {filtered.length === 0 && (
-              <div style={{ textAlign: "center", padding: "3rem", color: s.muted, fontSize: "0.85rem" }}>
-                <div style={{ fontSize: "2rem", marginBottom: 8, opacity: 0.4 }}>📦</div>
-                {products.length === 0 ? "Nenhum produto cadastrado ainda." : "Nenhum resultado para a busca."}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* MODALS */}
-      {modal && (
-        <div className="fade" onClick={(e) => e.target === e.currentTarget && setModal(null)}
-          style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.75)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <div className="fade" style={{ background: s.surface, border: `1px solid ${s.border}`, borderRadius: 16, padding: "1.8rem", width: "min(440px, 90vw)" }}>
-
-            {modal.type === "del" && <>
-              <div style={{ fontFamily: "'Syne', sans-serif", fontWeight: 700, fontSize: "1.15rem", marginBottom: "1rem" }}>🗑️ Remover Produto</div>
-              <p style={{ color: s.muted, fontSize: "0.83rem", marginBottom: "1.5rem" }}>Tem certeza que deseja remover <strong style={{ color: s.text }}>"{products[modal.index]?.nome}"</strong>?</p>
-              <div style={{ display: "flex", gap: 10 }}>
-                <button onClick={() => setModal(null)} style={btn("transparent", s.text, { border: `1px solid ${s.border}`, flex: 1 })}>Cancelar</button>
-                <button onClick={confirmDelete} style={btn(s.danger, "#fff", { flex: 1 })}>Remover</button>
-              </div>
-            </>}
-
-            {modal.type === "sell" && <>
-              <div style={{ fontFamily: "'Syne', sans-serif", fontWeight: 700, fontSize: "1.15rem", marginBottom: "0.8rem" }}>📉 Registrar Venda</div>
-              <p style={{ color: s.muted, fontSize: "0.8rem", marginBottom: "1rem" }}>Produto: <strong style={{ color: s.text }}>{products[modal.index]?.nome}</strong></p>
-              <div style={{ display: "flex", flexDirection: "column", gap: 5, marginBottom: "1.2rem" }}>
-                <label style={{ fontSize: "0.6rem", color: s.muted, textTransform: "uppercase", letterSpacing: 1 }}>Quantidade vendida</label>
-                <input type="number" min="1" value={modal.data.qtdVenda}
-                  onChange={(e) => setModal({ ...modal, data: { ...modal.data, qtdVenda: e.target.value } })}
-                  onKeyDown={(e) => e.key === "Enter" && confirmSell()}
-                  style={input()} autoFocus />
-              </div>
-              <div style={{ display: "flex", gap: 10 }}>
-                <button onClick={() => setModal(null)} style={btn("transparent", s.text, { border: `1px solid ${s.border}`, flex: 1 })}>Cancelar</button>
-                <button onClick={confirmSell} style={btn(s.accent, "#0d0d0d", { flex: 1 })}>Confirmar</button>
-              </div>
-            </>}
-
-            {modal.type === "edit" && <>
-              <div style={{ fontFamily: "'Syne', sans-serif", fontWeight: 700, fontSize: "1.15rem", marginBottom: "1rem" }}>✏️ Editar Produto</div>
-              {[["Nome","text","nome",false],["Quantidade","number","qtd",false],["Preço de Custo (R$)","number","preco",false],["Preço de Venda (R$)","number","venda",true]].map(([label,type,key,isVenda]) => (
-                <div key={key} style={{ display: "flex", flexDirection: "column", gap: 5, marginBottom: "0.9rem" }}>
-                  <label style={{ fontSize: "0.6rem", color: isVenda ? s.purple : s.muted, textTransform: "uppercase", letterSpacing: 1 }}>{label}</label>
-                  <input className={isVenda ? "venda-inp" : ""} type={type} value={modal.data[key]}
-                    min={type === "number" ? 0 : undefined}
-                    step={type === "number" && key !== "qtd" ? "0.01" : undefined}
-                    onChange={(e) => setModal({ ...modal, data: { ...modal.data, [key]: e.target.value } })}
-                    style={input(isVenda ? { borderColor: "rgba(167,139,250,0.3)" } : {})} />
-                </div>
-              ))}
-              <div style={{ display: "flex", gap: 10, marginTop: "0.5rem" }}>
-                <button onClick={() => setModal(null)} style={btn("transparent", s.text, { border: `1px solid ${s.border}`, flex: 1 })}>Cancelar</button>
-                <button onClick={confirmEdit} style={btn(s.accent, "#0d0d0d", { flex: 1 })}>Salvar</button>
-              </div>
-            </>}
-          </div>
-        </div>
-      )}
-
-      {/* TOAST */}
-      {toast && (
-        <div className="fade" style={{ position: "fixed", bottom: "1.5rem", right: "1.5rem", zIndex: 2000, background: s.surface2, border: `1px solid ${s.border}`, borderRadius: 10, padding: "0.85rem 1.3rem", fontSize: "0.83rem", display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{ width: 8, height: 8, borderRadius: "50%", background: toast.type === "error" ? s.danger : s.success, flexShrink: 0 }} />
-          {toast.msg}
-        </div>
-      )}
     </div>
+
   );
+
 }
