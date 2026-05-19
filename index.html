@@ -1,583 +1,405 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Estoque — Minha Loja</title>
-<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
-<style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-  :root {
-    --bg:#0d0d0d; --surface:#161616; --surface2:#1e1e1e;
-    --border:#2a2a2a; --accent:#c8f53e; --accent2:#ff6b35;
-    --text:#f0f0f0; --muted:#666; --danger:#ff4545;
-    --success:#3edb8a; --purple:#a78bfa;
+// ======================================================
+// CONFIGURAÇÕES
+// ======================================================
+
+const SPREADSHEET_ID = 'COLE_O_ID_DA_PLANILHA_AQUI';
+
+const ABA_ESTOQUE = 'ESTOQUE';
+const ABA_MOV = 'MOVIMENTOS';
+
+// ======================================================
+// INICIALIZAÇÃO
+// ======================================================
+
+function setup() {
+
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+
+  // ===== ABA ESTOQUE =====
+  let estoque = ss.getSheetByName(ABA_ESTOQUE);
+
+  if (!estoque) {
+
+    estoque = ss.insertSheet(ABA_ESTOQUE);
+
+    estoque.getRange(1,1,1,9).setValues([[
+      'ID',
+      'Produto',
+      'Categoria',
+      'Quantidade',
+      'Compra',
+      'Venda',
+      'Lucro',
+      'Margem %',
+      'Última Atualização'
+    ]]);
+
+    estoque.setFrozenRows(1);
+
   }
-  body { background:var(--bg); color:var(--text); font-family:'DM Mono',monospace; min-height:100vh; overflow-x:hidden; }
-  ::-webkit-scrollbar{width:6px} ::-webkit-scrollbar-track{background:#111} ::-webkit-scrollbar-thumb{background:#333;border-radius:3px}
 
-  header { position:sticky; top:0; z-index:100; background:rgba(13,13,13,0.93); backdrop-filter:blur(12px); border-bottom:1px solid var(--border); padding:0 2rem; display:flex; align-items:center; justify-content:space-between; height:62px; }
-  .logo { font-family:'Syne',sans-serif; font-weight:800; font-size:1.15rem; display:flex; align-items:center; gap:10px; }
-  .logo-dot { width:10px; height:10px; background:var(--accent); border-radius:50%; animation:pulse 2s infinite; }
-  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(200,245,62,0.4)}50%{box-shadow:0 0 0 8px rgba(200,245,62,0)}}
-  .hdr-right { display:flex; align-items:center; gap:1.5rem; }
-  .hdr-stats { display:flex; gap:1.8rem; }
-  .stat { display:flex; flex-direction:column; align-items:flex-end; font-size:0.6rem; color:var(--muted); text-transform:uppercase; letter-spacing:1px; }
-  .stat strong { font-family:'Syne',sans-serif; font-size:0.95rem; font-weight:700; color:var(--accent); }
-  .stat strong.p { color:var(--purple); }
+  // ===== ABA MOVIMENTOS =====
+  let mov = ss.getSheetByName(ABA_MOV);
 
-  .sync-pill { display:flex; align-items:center; gap:7px; font-size:0.65rem; color:var(--muted); padding:0.3rem 0.9rem; border:1px solid var(--border); border-radius:20px; background:var(--surface); cursor:pointer; transition:all 0.2s; white-space:nowrap; }
-  .sync-pill:hover { border-color:var(--accent); color:var(--accent); }
-  .sync-dot { width:7px; height:7px; border-radius:50%; background:var(--muted); flex-shrink:0; transition:background 0.3s; }
-  .sync-dot.ok      { background:var(--success); }
-  .sync-dot.err     { background:var(--danger); }
-  .sync-dot.loading { background:var(--accent); animation:blink 0.7s infinite; }
-  @keyframes blink{0%,100%{opacity:1}50%{opacity:0.2}}
+  if (!mov) {
 
-  main { max-width:1200px; margin:0 auto; padding:2rem 2rem; }
-  .page-title { font-family:'Syne',sans-serif; font-weight:800; font-size:clamp(1.8rem,5vw,3rem); line-height:1; letter-spacing:-2px; margin-bottom:4px; }
-  .page-title span { color:var(--accent); }
-  .page-sub { color:var(--muted); font-size:0.7rem; letter-spacing:2px; text-transform:uppercase; margin-bottom:2rem; }
+    mov = ss.insertSheet(ABA_MOV);
 
-  /* BANNER */
-  .banner { background:var(--surface); border:1px solid var(--accent2); border-radius:12px; padding:1rem 1.2rem; margin-bottom:2rem; display:flex; align-items:center; gap:1rem; }
-  .banner.hidden { display:none; }
-  .banner-icon { font-size:1.4rem; flex-shrink:0; }
-  .banner-text { flex:1; font-size:0.78rem; color:var(--muted); line-height:1.5; }
-  .banner-text strong { color:var(--text); display:block; margin-bottom:2px; font-family:'Syne',sans-serif; }
-  .btn-cfg { background:var(--accent2); color:#fff; font-family:'Syne',sans-serif; font-weight:700; font-size:0.78rem; border:none; border-radius:8px; padding:0.5rem 1rem; cursor:pointer; flex-shrink:0; }
-  .btn-cfg:hover { background:#ff8555; }
+    mov.getRange(1,1,1,5).setValues([[
+      'Data',
+      'Tipo',
+      'Produto',
+      'Quantidade',
+      'Valor'
+    ]]);
 
-  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:0.8rem; margin-bottom:2rem; }
-  .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1.1rem 1rem; transition:border-color 0.2s,transform 0.2s; }
-  .card:hover { border-color:var(--accent); transform:translateY(-2px); }
-  .card.cp:hover { border-color:var(--purple); }
-  .card-label { font-size:0.58rem; color:var(--muted); text-transform:uppercase; letter-spacing:1.5px; margin-bottom:5px; }
-  .card-val { font-family:'Syne',sans-serif; font-weight:700; font-size:1.25rem; color:var(--accent); }
-  .card-val.p{color:var(--purple)} .card-val.o{color:var(--accent2)} .card-val.w{color:var(--text)}
+    mov.setFrozenRows(1);
 
-  .sec-label { font-size:0.6rem; color:var(--muted); text-transform:uppercase; letter-spacing:2px; margin-bottom:8px; display:flex; align-items:center; gap:8px; }
-  .sec-label::after { content:''; flex:1; height:1px; background:var(--border); }
+  }
 
-  .toolbar { display:flex; gap:0.6rem; align-items:center; margin-bottom:1rem; flex-wrap:wrap; }
-  .tbtn { background:transparent; border:1px solid var(--border); font-family:'Syne',sans-serif; font-weight:700; font-size:0.75rem; padding:0.42rem 0.9rem; border-radius:8px; cursor:pointer; transition:all 0.2s; }
-  .tbtn.green { color:var(--accent); } .tbtn.green:hover { background:rgba(200,245,62,0.08); border-color:var(--accent); }
-  .tbtn.purple{ color:var(--purple);} .tbtn.purple:hover{ background:rgba(167,139,250,0.08); border-color:var(--purple); }
-  .last-sync { font-size:0.6rem; color:var(--muted); margin-left:auto; }
+  formatarPlanilha();
 
-  .add-form { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:1.2rem; margin-bottom:2rem; display:grid; grid-template-columns:2fr 1fr 1fr 1fr auto; gap:0.75rem; align-items:end; }
-  @media(max-width:800px){ .add-form{grid-template-columns:1fr 1fr} .btn-add{grid-column:span 2} }
+  return 'Sistema configurado com sucesso!';
+}
 
-  .field { display:flex; flex-direction:column; gap:4px; }
-  label { font-size:0.58rem; color:var(--muted); text-transform:uppercase; letter-spacing:1px; }
-  label.lp { color:var(--purple); }
-  input[type=text],input[type=number],input[type=url],input[type=password] { background:var(--surface2); border:1px solid var(--border); border-radius:8px; color:var(--text); font-family:'DM Mono',monospace; font-size:0.88rem; padding:0.62rem 0.85rem; outline:none; transition:border-color 0.2s,box-shadow 0.2s; width:100%; }
-  input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(200,245,62,0.08); }
-  input.vi:focus { border-color:var(--purple)!important; box-shadow:0 0 0 3px rgba(167,139,250,0.08)!important; }
-  input::placeholder { color:var(--muted); }
-  button { font-family:'Syne',sans-serif; font-weight:700; font-size:0.82rem; cursor:pointer; border:none; border-radius:8px; padding:0.62rem 1.1rem; transition:all 0.15s; }
-  .btn-add { background:var(--accent); color:#0d0d0d; height:42px; white-space:nowrap; }
-  .btn-add:hover { background:#d8ff52; transform:translateY(-1px); }
+// ======================================================
+// FORMATAR PLANILHAS
+// ======================================================
 
-  .table-wrap { background:var(--surface); border:1px solid var(--border); border-radius:14px; overflow:hidden; }
-  .table-top { display:flex; justify-content:space-between; align-items:center; padding:0.9rem 1.2rem; border-bottom:1px solid var(--border); }
-  .table-title { font-family:'Syne',sans-serif; font-weight:700; }
-  table { width:100%; border-collapse:collapse; }
-  thead tr { background:var(--surface2); }
-  th { font-size:0.58rem; color:var(--muted); text-transform:uppercase; letter-spacing:1.2px; padding:0.65rem 0.85rem; text-align:left; font-weight:500; white-space:nowrap; }
-  th:last-child { text-align:right; }
-  tbody tr { border-top:1px solid var(--border); transition:background 0.15s; animation:rowIn 0.25s ease; }
-  @keyframes rowIn{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:translateX(0)}}
-  tbody tr:hover { background:rgba(255,255,255,0.025); }
-  td { padding:0.75rem 0.85rem; font-size:0.82rem; vertical-align:middle; }
-  td:last-child { text-align:right; }
-  .pname { font-family:'Syne',sans-serif; font-weight:600; font-size:0.88rem; }
-  .qbadge { display:inline-flex; align-items:center; justify-content:center; border-radius:6px; padding:0.12rem 0.55rem; font-family:'Syne',sans-serif; font-weight:700; font-size:0.85rem; min-width:40px; }
-  .qbadge.ok  { color:var(--success); border:1px solid var(--success); background:rgba(62,219,138,0.08); }
-  .qbadge.low { color:var(--danger);  border:1px solid var(--danger);  background:rgba(255,69,69,0.08);  }
-  .mbadge { display:inline-block; font-size:0.68rem; font-weight:700; padding:0.12rem 0.45rem; border-radius:4px; }
-  .mbadge.pos { color:var(--success); border:1px solid rgba(62,219,138,0.25); background:rgba(62,219,138,0.1); }
-  .mbadge.neg { color:var(--danger);  border:1px solid rgba(255,69,69,0.25);  background:rgba(255,69,69,0.1);  }
-  .actions { display:flex; gap:4px; justify-content:flex-end; }
-  .abtn { background:transparent; font-family:'Syne',sans-serif; font-weight:700; font-size:0.7rem; padding:0.25rem 0.55rem; border-radius:6px; cursor:pointer; transition:all 0.15s; }
-  .abtn.sell{ border:1px solid var(--border); color:var(--accent2); }  .abtn.sell:hover{ background:rgba(255,107,53,0.15); border-color:var(--accent2); }
-  .abtn.edit{ border:1px solid var(--border); color:var(--text); }     .abtn.edit:hover{ background:rgba(255,255,255,0.07); border-color:var(--text); }
-  .abtn.del { border:1px solid var(--border); color:var(--danger); }   .abtn.del:hover { background:rgba(255,69,69,0.12); border-color:var(--danger); }
-  .empty { text-align:center; padding:3rem; color:var(--muted); font-size:0.85rem; }
-  .empty-icon { font-size:2rem; margin-bottom:8px; opacity:0.4; }
+function formatarPlanilha() {
 
-  /* MODAL */
-  .overlay { display:none; position:fixed; inset:0; z-index:1000; background:rgba(0,0,0,0.78); backdrop-filter:blur(4px); align-items:center; justify-content:center; }
-  .overlay.open { display:flex; }
-  .modal { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:1.8rem; width:min(500px,93vw); animation:modalIn 0.2s ease; max-height:92vh; overflow-y:auto; }
-  @keyframes modalIn{from{opacity:0;transform:scale(0.95) translateY(10px)}to{opacity:1;transform:scale(1) translateY(0)}}
-  .modal h2 { font-family:'Syne',sans-serif; font-size:1.1rem; font-weight:700; margin-bottom:1rem; }
-  .modal .field { margin-bottom:0.85rem; }
-  .mactions { display:flex; gap:10px; margin-top:1.4rem; }
-  .btn-ok  { flex:1; background:var(--accent); color:#0d0d0d; padding:0.65rem; }
-  .btn-ok:hover { background:#d8ff52; }
-  .btn-ok.danger { background:var(--danger); color:#fff; }
-  .btn-ok.danger:hover { background:#ff6060; }
-  .btn-no { flex:1; background:transparent; border:1px solid var(--border); color:var(--text); padding:0.65rem; }
-  .btn-no:hover { border-color:var(--text); }
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
 
-  /* INFO BOX */
-  .info-box { background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:1rem 1.1rem; font-size:0.75rem; color:var(--muted); line-height:1.7; margin-bottom:1.2rem; }
-  .info-box b { color:var(--accent); }
-  .info-box ol { padding-left:1.2rem; margin-top:0.4rem; }
-  .info-box li { margin-bottom:0.3rem; }
-  .info-box code { background:#111; padding:0.1rem 0.45rem; border-radius:4px; color:var(--accent2); font-size:0.77rem; font-family:'DM Mono',monospace; }
-  .step-img { width:100%; border-radius:8px; border:1px solid var(--border); margin:0.5rem 0; }
+  const estoque = ss.getSheetByName(ABA_ESTOQUE);
+  const mov = ss.getSheetByName(ABA_MOV);
 
-  /* DIVIDER */
-  .divider { height:1px; background:var(--border); margin:1rem 0; }
+  // Cabeçalhos
+  estoque.getRange('A1:I1')
+    .setBackground('#111111')
+    .setFontColor('#ffffff')
+    .setFontWeight('bold');
 
-  /* TOAST */
-  .toast { position:fixed; bottom:1.5rem; right:1.5rem; z-index:2000; background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:0.85rem 1.3rem; font-size:0.82rem; display:flex; align-items:center; gap:10px; transform:translateY(20px); opacity:0; transition:all 0.3s ease; pointer-events:none; max-width:320px; }
-  .toast.show { transform:translateY(0); opacity:1; }
-  .tdot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
-  .toast.success .tdot{background:var(--success)} .toast.error .tdot{background:var(--danger)} .toast.info .tdot{background:var(--accent)}
+  mov.getRange('A1:E1')
+    .setBackground('#111111')
+    .setFontColor('#ffffff')
+    .setFontWeight('bold');
 
-  footer { text-align:center; padding:2rem; color:var(--muted); font-size:0.65rem; letter-spacing:1px; text-transform:uppercase; border-top:1px solid var(--border); margin-top:3rem; }
-</style>
-</head>
-<body>
+  // Largura colunas
+  estoque.setColumnWidths(1,9,160);
+  mov.setColumnWidths(1,5,160);
 
-<header>
-  <div class="logo"><div class="logo-dot"></div>ESTOQUE</div>
-  <div class="hdr-right">
-    <div class="sync-pill" id="sync-pill" onclick="openModal('m-config')">
-      <div class="sync-dot" id="sync-dot"></div>
-      <span id="sync-label">Configurar Planilha</span>
-    </div>
-    <div class="hdr-stats">
-      <div class="stat"><span>Produtos</span><strong id="h-prod">0</strong></div>
-      <div class="stat"><span>Custo</span><strong id="h-custo">R$ 0,00</strong></div>
-      <div class="stat"><span>Retorno</span><strong class="p" id="h-retorno">R$ 0,00</strong></div>
-    </div>
-  </div>
-</header>
+}
 
-<main>
-  <div class="page-title">CONTROLE DE<br><span>ESTOQUE</span></div>
-  <div class="page-sub">Sincronizado com Google Planilhas</div>
+// ======================================================
+// API GET
+// ======================================================
 
-  <div class="banner" id="banner">
-    <div class="banner-icon">🔗</div>
-    <div class="banner-text">
-      <strong>Conecte ao Google Planilhas</strong>
-      Siga o passo a passo dentro de "Configurar" para vincular sua planilha e sincronizar automaticamente.
-    </div>
-    <button class="btn-cfg" onclick="openModal('m-config')">Configurar</button>
-  </div>
+function doGet(e) {
 
-  <div class="cards">
-    <div class="card"><div class="card-label">Tipos de Produto</div><div class="card-val" id="c-tipos">0</div></div>
-    <div class="card"><div class="card-label">Total de Itens</div><div class="card-val w" id="c-itens">0</div></div>
-    <div class="card"><div class="card-label">Custo em Estoque</div><div class="card-val" id="c-custo">R$ 0,00</div></div>
-    <div class="card cp"><div class="card-label">Retorno Potencial</div><div class="card-val p" id="c-retorno">R$ 0,00</div></div>
-    <div class="card cp"><div class="card-label">Lucro Potencial</div><div class="card-val p" id="c-lucro">R$ 0,00</div></div>
-    <div class="card"><div class="card-label">Estoque Baixo (&lt;5)</div><div class="card-val o" id="c-baixo">0</div></div>
-  </div>
+  try {
 
-  <div class="sec-label">Adicionar produto</div>
-  <div class="add-form">
-    <div class="field"><label>Nome do Produto</label><input id="f-nome" type="text" placeholder="Ex: Camiseta Branca P"></div>
-    <div class="field"><label>Quantidade</label><input id="f-qtd" type="number" min="0" placeholder="0"></div>
-    <div class="field"><label>Preço de Custo (R$)</label><input id="f-custo" type="number" min="0" step="0.01" placeholder="0,00"></div>
-    <div class="field"><label class="lp">Preço de Venda (R$)</label><input id="f-venda" class="vi" type="number" min="0" step="0.01" placeholder="0,00"></div>
-    <button class="btn-add" onclick="addProduct()">+ Adicionar</button>
-  </div>
+    const action = e.parameter.action;
 
-  <div class="sec-label">Produtos em estoque</div>
-  <div class="toolbar">
-    <button class="tbtn green" onclick="syncFromSheet()">↓ Carregar da Planilha</button>
-    <button class="tbtn purple" onclick="syncToSheet()">↑ Enviar para Planilha</button>
-    <span class="last-sync" id="last-sync"></span>
-  </div>
-
-  <div class="table-wrap">
-    <div class="table-top">
-      <div class="table-title">Inventário</div>
-      <input id="search" type="text" placeholder="🔍 Buscar produto..." oninput="renderTable()" style="width:190px;font-size:0.78rem">
-    </div>
-    <div style="overflow-x:auto">
-      <table>
-        <thead>
-          <tr>
-            <th>Produto</th><th>Qtd.</th><th>Custo Unit.</th><th>Preço Venda</th>
-            <th>Margem</th><th>Custo Total</th><th>Retorno Total</th>
-            <th style="text-align:right">Ações</th>
-          </tr>
-        </thead>
-        <tbody id="tbody"></tbody>
-      </table>
-      <div class="empty" id="empty">
-        <div class="empty-icon">📦</div>
-        <div>Nenhum produto cadastrado ainda.</div>
-        <div style="margin-top:4px;font-size:0.75rem">Adicione seu primeiro produto acima!</div>
-      </div>
-    </div>
-  </div>
-</main>
-
-<!-- ═══ MODAL CONFIG ═══ -->
-<div class="overlay" id="m-config">
-  <div class="modal">
-    <h2>🔗 Conectar ao Google Planilhas</h2>
-
-    <div class="info-box">
-      <b>Passo 1 — Copie o ID da sua planilha</b><br>
-      Abra sua planilha do Google e copie o trecho da URL entre <code>/d/</code> e <code>/edit</code>:<br>
-      <code>docs.google.com/spreadsheets/d/<b>SEU_ID_AQUI</b>/edit</code>
-    </div>
-
-    <div class="info-box">
-      <b>Passo 2 — Configure o Apps Script</b>
-      <ol>
-        <li>Abra <code>script.google.com</code> → Novo projeto</li>
-        <li>Apague o código padrão e cole o arquivo <code>script.gs</code></li>
-        <li>Na linha 1 do script, substitua <code>COLE_O_ID_DA_SUA_PLANILHA_AQUI</code> pelo ID copiado acima</li>
-        <li>Salve o projeto (Ctrl+S)</li>
-      </ol>
-    </div>
-
-    <div class="info-box">
-      <b>Passo 3 — Publique como Web App</b>
-      <ol>
-        <li>Clique em <b>Implantar → Nova implantação</b></li>
-        <li>Tipo: <b>App da Web</b></li>
-        <li>Executar como: <b>Minha conta</b></li>
-        <li>Quem tem acesso: <b>Qualquer pessoa</b></li>
-        <li>Clique em <b>Implantar</b> e <b>copie a URL</b> gerada</li>
-      </ol>
-    </div>
-
-    <div class="divider"></div>
-
-    <div class="field">
-      <label>URL do Web App (cole aqui)</label>
-      <input id="cfg-url" type="url" placeholder="https://script.google.com/macros/s/.../exec">
-    </div>
-
-    <div class="mactions">
-      <button class="btn-no" onclick="closeModal('m-config')">Cancelar</button>
-      <button class="btn-ok" onclick="saveConfig()">Salvar e Conectar</button>
-    </div>
-  </div>
-</div>
-
-<!-- ═══ MODAL EXCLUIR ═══ -->
-<div class="overlay" id="m-del">
-  <div class="modal" style="max-width:380px">
-    <h2>🗑️ Remover Produto</h2>
-    <p style="color:var(--muted);font-size:0.82rem;margin-bottom:0.5rem">Tem certeza que deseja remover <strong id="m-del-nome" style="color:var(--text)"></strong>?</p>
-    <div class="mactions">
-      <button class="btn-no" onclick="closeModal('m-del')">Cancelar</button>
-      <button class="btn-ok danger" onclick="confirmDelete()">Remover</button>
-    </div>
-  </div>
-</div>
-
-<!-- ═══ MODAL VENDA ═══ -->
-<div class="overlay" id="m-sell">
-  <div class="modal" style="max-width:380px">
-    <h2>📉 Registrar Venda</h2>
-    <p style="color:var(--muted);font-size:0.8rem;margin-bottom:1rem">Produto: <strong id="m-sell-nome" style="color:var(--text)"></strong></p>
-    <div class="field"><label>Quantidade vendida</label><input id="m-sell-qtd" type="number" min="1" placeholder="1"></div>
-    <div class="mactions">
-      <button class="btn-no" onclick="closeModal('m-sell')">Cancelar</button>
-      <button class="btn-ok" onclick="confirmSell()">Confirmar</button>
-    </div>
-  </div>
-</div>
-
-<!-- ═══ MODAL EDITAR ═══ -->
-<div class="overlay" id="m-edit">
-  <div class="modal" style="max-width:420px">
-    <h2>✏️ Editar Produto</h2>
-    <div class="field"><label>Nome</label><input id="e-nome" type="text"></div>
-    <div class="field"><label>Quantidade</label><input id="e-qtd" type="number" min="0"></div>
-    <div class="field"><label>Preço de Custo (R$)</label><input id="e-custo" type="number" min="0" step="0.01"></div>
-    <div class="field"><label class="lp">Preço de Venda (R$)</label><input id="e-venda" class="vi" type="number" min="0" step="0.01"></div>
-    <div class="mactions">
-      <button class="btn-no" onclick="closeModal('m-edit')">Cancelar</button>
-      <button class="btn-ok" onclick="confirmEdit()">Salvar</button>
-    </div>
-  </div>
-</div>
-
-<div class="toast" id="toast"><div class="tdot"></div><span id="toast-msg"></span></div>
-<footer>Sistema de Estoque — Sua Loja &copy; 2026</footer>
-
-<script>
-  const KEY_DATA = 'estoque_v4';
-  const KEY_URL  = 'estoque_script_url';
-
-  let products = [];
-  let scriptURL = 'https://script.google.com/macros/s/AKfycbwdF1JPvD7Eigu0LGei4NYdIGtQcmZKL6oCxIieQ9t_m-IpDjNwuvgfDHbYyd1PIqpsVw/exec';
-  let delIdx = null, editIdx = null, sellIdx = null;
-
-  // ── INIT ──────────────────────────────────────────────────────
-  try { products = JSON.parse(localStorage.getItem(KEY_DATA) || '[]'); } catch(_) { products = []; }
-  scriptURL = localStorage.getItem(KEY_URL) || '';
-  updateSyncUI();
-  renderTable();
-  updateStats();
-  if (scriptURL) syncFromSheet();
-
-  // ── SYNC UI ───────────────────────────────────────────────────
-  function updateSyncUI() {
-    const dot    = document.getElementById('sync-dot');
-    const label  = document.getElementById('sync-label');
-    const banner = document.getElementById('banner');
-    if (!scriptURL) {
-      dot.className = 'sync-dot';
-      label.textContent = 'Configurar Planilha';
-      banner.classList.remove('hidden');
-    } else {
-      dot.className = 'sync-dot ok';
-      label.textContent = 'Planilha Conectada';
-      banner.classList.add('hidden');
+    if (action === 'produtos') {
+      return listarProdutos();
     }
+
+    return output({
+      success: true,
+      message: 'API online'
+    });
+
+  } catch(err) {
+
+    return output({
+      success: false,
+      error: err.toString()
+    });
+
   }
 
-  function setSyncing(msg) {
-    document.getElementById('sync-dot').className = 'sync-dot loading';
-    document.getElementById('sync-label').textContent = msg || 'Sincronizando...';
-  }
+}
 
-  function setSyncResult(ok) {
-    document.getElementById('sync-dot').className = 'sync-dot ' + (ok ? 'ok' : 'err');
-    document.getElementById('sync-label').textContent = ok ? 'Planilha Conectada' : 'Erro na Sync';
-    if (ok) {
-      const t = new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'});
-      document.getElementById('last-sync').textContent = 'Última sync: ' + t;
+// ======================================================
+// API POST
+// ======================================================
+
+function doPost(e) {
+
+  try {
+
+    const body = JSON.parse(e.postData.contents);
+
+    switch(body.action) {
+
+      case 'add':
+        return adicionarProduto(body);
+
+      case 'edit':
+        return editarProduto(body);
+
+      case 'delete':
+        return removerProduto(body.id);
+
+      case 'sell':
+        return registrarVenda(body);
+
+      default:
+        return output({
+          success: false,
+          error: 'Ação inválida'
+        });
+
     }
+
+  } catch(err) {
+
+    return output({
+      success: false,
+      error: err.toString()
+    });
+
   }
 
-  // ── CONFIG ────────────────────────────────────────────────────
-  function saveConfig() {
-    const url = document.getElementById('cfg-url').value.trim();
-    if (!url || !url.includes('script.google.com')) {
-      return toast('URL inválida. Use a URL gerada pelo Apps Script.', 'error');
-    }
-    scriptURL = url;
-    localStorage.setItem(KEY_URL, url);
-    updateSyncUI();
-    closeModal('m-config');
-    toast('URL salva! Carregando dados da planilha...', 'info');
-    syncFromSheet();
+}
+
+// ======================================================
+// LISTAR PRODUTOS
+// ======================================================
+
+function listarProdutos() {
+
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+
+  const sheet = ss.getSheetByName(ABA_ESTOQUE);
+
+  const data = sheet.getDataRange().getValues();
+
+  if (data.length <= 1) {
+    return output({
+      success: true,
+      produtos: []
+    });
   }
 
-  // ── SYNC: LER ─────────────────────────────────────────────────
-  async function syncFromSheet() {
-    if (!scriptURL) return toast('Configure a URL do Apps Script primeiro.', 'error');
-    setSyncing('Carregando planilha...');
-    try {
-      const res  = await fetch(scriptURL + '?action=get');
-      const data = await res.json();
-      if (data.error) throw new Error(data.error);
-      if (Array.isArray(data.products) && data.products.length > 0) {
-        products = data.products;
-        localStorage.setItem(KEY_DATA, JSON.stringify(products));
-        renderTable(); updateStats();
-        toast('Estoque carregado da planilha! (' + products.length + ' produtos)', 'success');
-      } else {
-        toast('Planilha vazia ou sem dados. Usando dados locais.', 'info');
-      }
-      setSyncResult(true);
-    } catch(err) {
-      setSyncResult(false);
-      toast('Erro ao ler planilha: ' + err.message, 'error');
-    }
-  }
+  const produtos = data.slice(1).map(row => ({
 
-  // ── SYNC: ENVIAR ──────────────────────────────────────────────
-  async function syncToSheet() {
-    if (!scriptURL) return toast('Configure a URL do Apps Script primeiro.', 'error');
-    setSyncing('Enviando para planilha...');
-    try {
-      const res  = await fetch(scriptURL, {
-        method: 'POST',
-        body: JSON.stringify({ action: 'set', products })
-      });
-      const data = await res.json();
-      if (data.error) throw new Error(data.error);
-      setSyncResult(true);
-      toast('Planilha atualizada! (' + (data.rows||0) + ' linhas)', 'success');
-    } catch(err) {
-      setSyncResult(false);
-      toast('Erro ao enviar: ' + err.message, 'error');
-    }
-  }
+    id: row[0],
+    produto: row[1],
+    categoria: row[2],
+    quantidade: Number(row[3]),
+    compra: Number(row[4]),
+    venda: Number(row[5]),
+    lucro: Number(row[6]),
+    margem: Number(row[7]),
+    atualizado: row[8]
 
-  // ── AUTO SYNC (silencioso) ────────────────────────────────────
-  async function autoSync() {
-    if (!scriptURL) return;
-    try {
-      await fetch(scriptURL, {
-        method: 'POST',
-        body: JSON.stringify({ action: 'set', products })
-      });
-      setSyncResult(true);
-    } catch(_) { setSyncResult(false); }
-  }
+  }));
 
-  // ── SAVE LOCAL + AUTO SYNC ────────────────────────────────────
-  function save() {
-    localStorage.setItem(KEY_DATA, JSON.stringify(products));
-    autoSync();
-  }
-
-  // ── HELPERS ───────────────────────────────────────────────────
-  const fmt = v => 'R$ ' + Number(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-
-  // ── ADD ───────────────────────────────────────────────────────
-  function addProduct() {
-    const nome  = document.getElementById('f-nome').value.trim();
-    const qtd   = parseInt(document.getElementById('f-qtd').value);
-    const custo = parseFloat(document.getElementById('f-custo').value);
-    const venda = parseFloat(document.getElementById('f-venda').value);
-    if (!nome)                      return toast('Informe o nome do produto.','error');
-    if (isNaN(qtd)   || qtd   < 0) return toast('Quantidade inválida.','error');
-    if (isNaN(custo) || custo < 0) return toast('Preço de custo inválido.','error');
-    if (isNaN(venda) || venda < 0) return toast('Preço de venda inválido.','error');
-    const dup = products.findIndex(p => p.nome.toLowerCase() === nome.toLowerCase());
-    if (dup !== -1) { products[dup].qtd += qtd; toast(`Quantidade adicionada a "${nome}".`); }
-    else { products.push({ nome, qtd, custo, venda, id: Date.now() }); toast(`"${nome}" adicionado!`); }
-    ['f-nome','f-qtd','f-custo','f-venda'].forEach(id => document.getElementById(id).value = '');
-    save(); renderTable(); updateStats();
-  }
-
-  // ── SELL ──────────────────────────────────────────────────────
-  function openSell(i) {
-    sellIdx = i;
-    document.getElementById('m-sell-nome').textContent = products[i].nome;
-    document.getElementById('m-sell-qtd').value = 1;
-    openModal('m-sell');
-  }
-  function confirmSell() {
-    const qtd = parseInt(document.getElementById('m-sell-qtd').value);
-    if (isNaN(qtd) || qtd <= 0)      return toast('Quantidade inválida.','error');
-    if (qtd > products[sellIdx].qtd) return toast('Quantidade maior que o estoque!','error');
-    products[sellIdx].qtd -= qtd;
-    toast(`Venda registrada: -${qtd} unidade(s).`);
-    closeModal('m-sell'); save(); renderTable(); updateStats();
-  }
-
-  // ── EDIT ──────────────────────────────────────────────────────
-  function openEdit(i) {
-    editIdx = i;
-    const p = products[i];
-    document.getElementById('e-nome').value  = p.nome;
-    document.getElementById('e-qtd').value   = p.qtd;
-    document.getElementById('e-custo').value = p.custo;
-    document.getElementById('e-venda').value = p.venda || 0;
-    openModal('m-edit');
-  }
-  function confirmEdit() {
-    const nome  = document.getElementById('e-nome').value.trim();
-    const qtd   = parseInt(document.getElementById('e-qtd').value);
-    const custo = parseFloat(document.getElementById('e-custo').value);
-    const venda = parseFloat(document.getElementById('e-venda').value);
-    if (!nome)                      return toast('Informe o nome.','error');
-    if (isNaN(qtd)   || qtd   < 0) return toast('Quantidade inválida.','error');
-    if (isNaN(custo) || custo < 0) return toast('Preço de custo inválido.','error');
-    if (isNaN(venda) || venda < 0) return toast('Preço de venda inválido.','error');
-    products[editIdx] = { ...products[editIdx], nome, qtd, custo, venda };
-    toast('Produto atualizado!');
-    closeModal('m-edit'); save(); renderTable(); updateStats();
-  }
-
-  // ── DELETE ────────────────────────────────────────────────────
-  function openDelete(i) {
-    delIdx = i;
-    document.getElementById('m-del-nome').textContent = '"' + products[i].nome + '"';
-    openModal('m-del');
-  }
-  function confirmDelete() {
-    const nome = products[delIdx].nome;
-    products.splice(delIdx, 1);
-    toast(`"${nome}" removido.`);
-    closeModal('m-del'); save(); renderTable(); updateStats();
-  }
-
-  // ── RENDER TABLE ──────────────────────────────────────────────
-  function renderTable() {
-    const q = document.getElementById('search').value.toLowerCase();
-    const f = products.map((p,i)=>({...p,_i:i})).filter(p=>p.nome.toLowerCase().includes(q));
-    const tbody = document.getElementById('tbody');
-    const empty = document.getElementById('empty');
-    if (f.length === 0) { tbody.innerHTML=''; empty.style.display='block'; return; }
-    empty.style.display = 'none';
-    tbody.innerHTML = f.map(p => {
-      const lucro  = (p.venda||0) - p.custo;
-      const margem = p.custo > 0 ? ((lucro/p.custo)*100).toFixed(0) : 0;
-      const isNeg  = lucro < 0;
-      return `<tr>
-        <td><div class="pname">${esc(p.nome)}</div></td>
-        <td><span class="qbadge ${p.qtd<5?'low':'ok'}">${p.qtd}</span></td>
-        <td style="color:var(--accent)">${fmt(p.custo)}</td>
-        <td style="color:var(--purple)">${fmt(p.venda||0)}</td>
-        <td><span class="mbadge ${isNeg?'neg':'pos'}">${isNeg?'':'+'}${margem}%</span></td>
-        <td style="color:var(--muted)">${fmt(p.qtd*p.custo)}</td>
-        <td style="color:${isNeg?'var(--danger)':'var(--success)'}">${fmt(p.qtd*(p.venda||0))}</td>
-        <td><div class="actions">
-          <button class="abtn sell" onclick="openSell(${p._i})">− Venda</button>
-          <button class="abtn edit" onclick="openEdit(${p._i})">Editar</button>
-          <button class="abtn del"  onclick="openDelete(${p._i})">✕</button>
-        </div></td>
-      </tr>`;
-    }).join('');
-  }
-
-  // ── STATS ─────────────────────────────────────────────────────
-  function updateStats() {
-    const itens   = products.reduce((a,p)=>a+p.qtd,0);
-    const custo   = products.reduce((a,p)=>a+p.qtd*p.custo,0);
-    const retorno = products.reduce((a,p)=>a+p.qtd*(p.venda||0),0);
-    const lucro   = retorno - custo;
-    const baixo   = products.filter(p=>p.qtd<5).length;
-    document.getElementById('c-tipos').textContent   = products.length;
-    document.getElementById('c-itens').textContent   = itens;
-    document.getElementById('c-custo').textContent   = fmt(custo);
-    document.getElementById('c-retorno').textContent = fmt(retorno);
-    document.getElementById('c-lucro').textContent   = fmt(lucro);
-    document.getElementById('c-lucro').style.color   = lucro>=0?'var(--purple)':'var(--danger)';
-    document.getElementById('c-baixo').textContent   = baixo;
-    document.getElementById('h-prod').textContent    = products.length;
-    document.getElementById('h-custo').textContent   = fmt(custo);
-    document.getElementById('h-retorno').textContent = fmt(retorno);
-  }
-
-  // ── MODALS ────────────────────────────────────────────────────
-  function openModal(id) {
-    document.getElementById(id).classList.add('open');
-    if (id==='m-config' && scriptURL) document.getElementById('cfg-url').value = scriptURL;
-  }
-  function closeModal(id) { document.getElementById(id).classList.remove('open'); }
-  document.querySelectorAll('.overlay').forEach(el=>{
-    el.addEventListener('click', e=>{ if(e.target===el) el.classList.remove('open'); });
+  return output({
+    success: true,
+    produtos
   });
 
-  // ── TOAST ─────────────────────────────────────────────────────
-  let toastT;
-  function toast(msg, type='success') {
-    const el = document.getElementById('toast');
-    el.className = 'toast ' + type;
-    document.getElementById('toast-msg').textContent = msg;
-    el.classList.add('show');
-    clearTimeout(toastT);
-    toastT = setTimeout(()=>el.classList.remove('show'), 3500);
+}
+
+// ======================================================
+// ADICIONAR PRODUTO
+// ======================================================
+
+function adicionarProduto(body) {
+
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+
+  const sheet = ss.getSheetByName(ABA_ESTOQUE);
+
+  const lucro = body.venda - body.compra;
+
+  const margem = ((lucro / body.compra) * 100);
+
+  const row = [
+    Date.now(),
+    body.produto,
+    body.categoria,
+    body.quantidade,
+    body.compra,
+    body.venda,
+    lucro,
+    margem,
+    new Date()
+  ];
+
+  sheet.appendRow(row);
+
+  registrarMovimento(
+    'ENTRADA',
+    body.produto,
+    body.quantidade,
+    body.venda
+  );
+
+  return output({
+    success: true
+  });
+
+}
+
+// ======================================================
+// EDITAR PRODUTO
+// ======================================================
+
+function editarProduto(body) {
+
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+
+  const sheet = ss.getSheetByName(ABA_ESTOQUE);
+
+  const data = sheet.getDataRange().getValues();
+
+  for (let i = 1; i < data.length; i++) {
+
+    if (String(data[i][0]) === String(body.id)) {
+
+      const lucro = body.venda - body.compra;
+
+      const margem = ((lucro / body.compra) * 100);
+
+      sheet.getRange(i + 1, 2, 1, 8).setValues([[
+        body.produto,
+        body.categoria,
+        body.quantidade,
+        body.compra,
+        body.venda,
+        lucro,
+        margem,
+        new Date()
+      ]]);
+
+      registrarMovimento(
+        'EDIÇÃO',
+        body.produto,
+        body.quantidade,
+        body.venda
+      );
+
+      break;
+
+    }
+
   }
 
-  // ── ENTER KEY ─────────────────────────────────────────────────
-  ['f-nome','f-qtd','f-custo','f-venda'].forEach(id=>{
-    document.getElementById(id).addEventListener('keydown',e=>{ if(e.key==='Enter') addProduct(); });
+  return output({
+    success: true
   });
-  document.getElementById('m-sell-qtd').addEventListener('keydown',e=>{ if(e.key==='Enter') confirmSell(); });
-</script>
-</body>
-</html>
+
+}
+
+// ======================================================
+// REMOVER PRODUTO
+// ======================================================
+
+function removerProduto(id) {
+
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+
+  const sheet = ss.getSheetByName(ABA_ESTOQUE);
+
+  const data = sheet.getDataRange().getValues();
+
+  for (let i = 1; i < data.length; i++) {
+
+    if (String(data[i][0]) === String(id)) {
+
+      registrarMovimento(
+        'EXCLUSÃO',
+        data[i][1],
+        data[i][3],
+        data[i][5]
+      );
+
+      sheet.deleteRow(i + 1);
+
+      break;
+
+    }
+
+  }
+
+  return output({
+    success: true
+  });
+
+}
+
+// ======================================================
+// REGISTRAR VENDA
+// ======================================================
+
+function registrarVenda(body) {
+
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+
+  const sheet = ss.getSheetByName(ABA_ESTOQUE);
+
+  const data = sheet.getDataRange().getValues();
+
+  for (let i = 1; i < data.length; i++) {
+
+    if (String(data[i][0]) === String(body.id)) {
+
+      let qtdAtual = Number(data[i][3]);
+
+      qtdAtual -= Number(body.quantidade);
+
+      sheet.getRange(i + 1, 4).setValue(qtdAtual);
+
+      registrarMovimento(
+        'VENDA',
+        data[i][1],
+        body.quantidade,
+        data[i][5]
+      );
+
+      break;
+
+    }
+
+  }
+
+  return output({
+    success: true
+  });
+
+}
+
+// ======================================================
+// HISTÓRICO
+// ======================================================
+
+function registrarMovimento(tipo, produto, quantidade, valor) {
+
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+
+  const mov = ss.getSheetByName(ABA_MOV);
+
+  mov.appendRow([
+    new Date(),
+    tipo,
+    produto,
+    quantidade,
+    valor
+  ]);
+
+}
+
+// ======================================================
+// JSON
+// ======================================================
+
+function output(data) {
+
+  return ContentService
+    .createTextOutput(JSON.stringify(data))
+    .setMimeType(ContentService.MimeType.JSON);
+
+}
